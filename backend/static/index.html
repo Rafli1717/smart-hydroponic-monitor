@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HydroSense OS — Telemetry Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #09090b;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .panel {
+      background: linear-gradient(180deg, rgba(24, 24, 27, 0.85) 0%, rgba(18, 18, 21, 0.95) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    }
+    @keyframes waveShift {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .animate-wave {
+      animation: waveShift 4s linear infinite;
+    }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -16; }
+    }
+    .animate-flow {
+      stroke-dasharray: 4 4;
+      animation: flowDash 0.6s linear infinite;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="text-zinc-100 min-h-screen antialiased selection:bg-emerald-500 selection:text-zinc-950">
+
+  <!-- Top Command Header -->
+  <header class="bg-zinc-950/85 backdrop-blur-md border-b border-zinc-800/80 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-7 h-7 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+          </svg>
+        </div>
+        <div class="flex items-center gap-2 text-sm truncate">
+          <span class="font-semibold tracking-tight text-white">HydroSense</span>
+          <span class="text-zinc-600">/</span>
+          <span class="text-zinc-400 hidden sm:inline">Zone-01 NFT</span>
+          <span class="text-zinc-600 hidden sm:inline">/</span>
+          <span class="font-mono text-xs px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-800">HYDRO-NODE-01</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="hidden md:flex items-center gap-2 text-xs text-zinc-400 bg-zinc-900/90 border border-zinc-800 px-2.5 py-1 rounded-md">
+          <svg class="w-3.5 h-3.5 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <span>Sync:</span>
+          <span id="freshnessText" class="font-mono font-medium text-zinc-200 tabular-nums">Menunggu...</span>
+        </div>
+
+        <div id="connectionBadge" class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">
+          <span id="connectionDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+          <span id="connectionLabel">OFFLINE</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+
+    <!-- Threshold Alert Banner -->
+    <div id="alertBanner" class="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <svg class="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <span id="alertMessage" class="font-medium">Parameter berada di luar ambang batas optimal.</span>
+      </div>
+      <span class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">Threshold Alert</span>
+    </div>
+
+    <!-- Top Bento Grid: pH, TDS/EC, Water Temp & Reservoir Digital Twin -->
+    <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4">
+
+      <!-- Card 1: pH Acidity (4 cols) -->
+      <div class="lg:col-span-4 panel rounded-xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-zinc-400">Kadar Keasaman (pH)</span>
+            <span id="phStatusBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">--</span>
+          </div>
+          <div class="mt-3 flex items-end justify-between gap-2">
+            <div class="flex items-baseline gap-2">
+              <span id="phValue" class="text-4xl font-semibold tracking-tight text-white font-mono tabular-nums">--</span>
+              <span class="text-xs text-zinc-500 font-mono">pH</span>
+            </div>
+            <!-- Mini Sparkline -->
+            <svg id="phSparkline" class="w-24 h-8 overflow-visible" viewBox="0 0 96 32">
+              <polyline id="phSparklinePath" fill="none" stroke="#10b981" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" points="" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-3.5 border-t border-zinc-800/80">
+          <div class="flex justify-between text-[11px] text-zinc-400 mb-2">
+            <span>Zona Optimal</span>
+            <span id="phRangeLabel" class="font-mono font-medium text-zinc-200">5.5 – 6.5</span>
+          </div>
+          <div class="relative h-2 w-full bg-zinc-900 rounded-full border border-zinc-800 overflow-hidden">
+            <div id="phSafeZone" class="absolute top-0 bottom-0 bg-emerald-500/25 border-x border-emerald-500/40" style="left: 30%; width: 20%;"></div>
+            <div id="phMarker" class="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_8px_#fff] rounded-full transition-all duration-300" style="left: 42%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Nutrient Concentration TDS + EC (4 cols) -->
+      <div class="lg:col-span-4 panel rounded-xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-zinc-400">Kepekatan Nutrisi (TDS / EC)</span>
+            <span id="tdsStatusBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">--</span>
+          </div>
+          <div class="mt-3 flex items-end justify-between gap-2">
+            <div>
+              <div class="flex items-baseline gap-1.5">
+                <span id="tdsValue" class="text-4xl font-semibold tracking-tight text-white font-mono tabular-nums">--</span>
+                <span class="text-xs text-zinc-500 font-mono">PPM</span>
+              </div>
+              <span class="text-[11px] font-mono text-zinc-400 mt-0.5 block">EC: <strong id="ecValue" class="text-cyan-400 font-medium">--</strong> mS/cm</span>
+            </div>
+            <!-- Mini Sparkline -->
+            <svg id="tdsSparkline" class="w-24 h-8 overflow-visible" viewBox="0 0 96 32">
+              <polyline id="tdsSparklinePath" fill="none" stroke="#38bdf8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" points="" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-3.5 border-t border-zinc-800/80">
+          <div class="flex justify-between text-[11px] text-zinc-400 mb-2">
+            <span>Zona Optimal</span>
+            <span id="tdsRangeLabel" class="font-mono font-medium text-zinc-200">800 – 1200 PPM</span>
+          </div>
+          <div class="relative h-2 w-full bg-zinc-900 rounded-full border border-zinc-800 overflow-hidden">
+            <div id="tdsSafeZone" class="absolute top-0 bottom-0 bg-sky-500/25 border-x border-sky-500/40" style="left: 40%; width: 20%;"></div>
+            <div id="tdsMarker" class="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_8px_#fff] rounded-full transition-all duration-300" style="left: 45%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Digital Twin Reservoir Schematic (4 cols) -->
+      <div class="lg:col-span-4 panel rounded-xl p-5 flex items-center justify-between gap-4">
+        <div class="flex-1 flex flex-col justify-between h-full">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-medium text-zinc-400">Tangki &amp; Suhu</span>
+              <span id="waterStatusBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">--</span>
+            </div>
+            <div class="mt-2.5 flex items-baseline gap-1">
+              <span id="waterLevelValue" class="text-4xl font-semibold tracking-tight text-white font-mono tabular-nums">--</span>
+              <span class="text-xs text-zinc-500 font-mono">%</span>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-zinc-800/80 space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="text-zinc-500">Suhu Air</span>
+              <span id="waterTempValue" class="font-mono font-medium text-zinc-200 tabular-nums">-- °C</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-zinc-500">Batas Min</span>
+              <span id="waterMinLabel" class="font-mono font-medium text-zinc-300">30%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG Reservoir Cutaway Digital Twin -->
+        <div class="w-28 h-32 shrink-0 relative flex items-center justify-center">
+          <svg class="w-full h-full" viewBox="0 0 112 128" fill="none">
+            <defs>
+              <clipPath id="tankClip">
+                <rect x="20" y="24" width="72" height="92" rx="8" />
+              </clipPath>
+              <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0284c7" stop-opacity="0.65" />
+                <stop offset="100%" stop-color="#0369a1" stop-opacity="0.9" />
+              </linearGradient>
+            </defs>
+
+            <!-- Top Inlet Pipes -->
+            <path d="M38 6 V24" stroke="#3f3f46" stroke-width="3" stroke-linecap="round" />
+            <path d="M74 6 V24" stroke="#3f3f46" stroke-width="3" stroke-linecap="round" />
+
+            <!-- Active Flow Animations -->
+            <path id="svgNutrientFlow" d="M38 10 V105" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" class="hidden animate-flow" />
+            <path id="svgWaterFlow" d="M74 10 V105" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" class="hidden animate-flow" />
+
+            <!-- Tank Shell -->
+            <rect x="20" y="24" width="72" height="92" rx="8" fill="#09090b" stroke="#3f3f46" stroke-width="1.5" />
+
+            <!-- Liquid Fill Group -->
+            <g clip-path="url(#tankClip)">
+              <g id="svgWaterGroup" style="transform: translateY(45px); transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);">
+                <path class="animate-wave" d="M0 4 Q 18 0, 36 4 T 72 4 T 108 4 T 144 4 V 100 H 0 Z" fill="url(#waterGrad)" />
+                <path class="animate-wave" d="M0 4 Q 18 0, 36 4 T 72 4 T 108 4 T 144 4" stroke="#38bdf8" stroke-width="1.5" fill="none" />
+              </g>
+            </g>
+
+            <!-- Graduation Ticks -->
+            <line x1="20" y1="47" x2="27" y2="47" stroke="#71717a" stroke-width="1" />
+            <line x1="20" y1="70" x2="30" y2="70" stroke="#71717a" stroke-width="1" />
+            <line x1="20" y1="93" x2="27" y2="93" stroke="#71717a" stroke-width="1" />
+            <text x="86" y="36" text-anchor="end" fill="#71717a" font-family="JetBrains Mono" font-size="8">MAX</text>
+          </svg>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Middle Section: Telemetry Chart & Live Packet Log -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- Multi-Metric Chart Panel (7 cols) -->
+      <div class="lg:col-span-7 panel rounded-xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold text-white">Analisis Tren Sensor</h2>
+              <span id="seqCounterBadge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">SEQ #--</span>
+            </div>
+            <p class="text-xs text-zinc-500 mt-0.5">Aliran telemetri terurut &amp; terdeduplikasi otomatis</p>
+          </div>
+
+          <!-- Chart Mode Switcher -->
+          <div class="inline-flex rounded-lg bg-zinc-950 p-1 border border-zinc-800/90 text-xs">
+            <button id="tabChartNutrient" onclick="setChartMode('nutrient')" class="px-2.5 py-1 rounded-md font-medium bg-zinc-800 text-white transition">
+              Nutrisi &amp; pH
+            </button>
+            <button id="tabChartWater" onclick="setChartMode('water')" class="px-2.5 py-1 rounded-md font-medium text-zinc-400 hover:text-zinc-200 transition">
+              Tangki &amp; Suhu
+            </button>
+          </div>
+        </div>
+
+        <div class="relative flex-1 min-h-[255px]">
+          <canvas id="sensorChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Telemetry Log Table (5 cols) -->
+      <div class="lg:col-span-5 panel rounded-xl p-5 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Log Paket Telemetri</h2>
+            <p class="text-xs text-zinc-500">Klik baris untuk inspeksi payload JSON</p>
+          </div>
+          <button onclick="exportCsv()" class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition">
+            <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Export CSV
+          </button>
+        </div>
+
+        <div class="overflow-y-auto max-h-[270px] border border-zinc-800/90 rounded-lg bg-zinc-950/60">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-zinc-900/95 text-zinc-400 border-b border-zinc-800 sticky top-0 font-medium">
+              <tr>
+                <th class="px-3 py-2 font-mono">SEQ</th>
+                <th class="px-3 py-2">WAKTU</th>
+                <th class="px-3 py-2 text-right">pH</th>
+                <th class="px-3 py-2 text-right">PPM</th>
+                <th class="px-3 py-2 text-right">AIR</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-zinc-800/60 font-mono tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Bottom Section: Edge Actuator Switches & Threshold Controls -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+      <!-- Actuator Controls (5 cols) -->
+      <div class="lg:col-span-5 panel rounded-xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Kontrol Aktuator Edge</h2>
+            <p class="text-xs text-zinc-500">Sinkronisasi perintah dua arah ke node</p>
+          </div>
+          <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">2-WAY SYNC</span>
+        </div>
+
+        <div class="space-y-3">
+          <!-- Nutrient Valve Switch -->
+          <div class="flex items-center justify-between p-3.5 rounded-lg border border-zinc-800/90 bg-zinc-950/60">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="text-xs font-semibold text-zinc-100">Katup Dosing AB Mix</span>
+                <span id="nutrientQueuePill" class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">QUEUED</span>
+              </div>
+              <p class="text-[11px] text-zinc-500 pl-4">Status fisik: <span id="nutrientActuatorText" class="font-mono font-medium text-zinc-300">TERTUTUP</span></p>
+            </div>
+            <button id="btnNutrient" type="button" onclick="toggleActuator('nutrient')" role="switch" aria-checked="false"
+              class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-zinc-800 transition-colors duration-200 ease-in-out focus:outline-none">
+              <span id="knobNutrient" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ease-in-out translate-x-0"></span>
+            </button>
+          </div>
+
+          <!-- Water Refill Switch -->
+          <div class="flex items-center justify-between p-3.5 rounded-lg border border-zinc-800/90 bg-zinc-950/60">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                <span class="text-xs font-semibold text-zinc-100">Pompa Pengisian Air Baku</span>
+                <span id="waterQueuePill" class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">QUEUED</span>
+              </div>
+              <p class="text-[11px] text-zinc-500 pl-4">Status fisik: <span id="waterActuatorText" class="font-mono font-medium text-zinc-300">STANDBY</span></p>
+            </div>
+            <button id="btnWater" type="button" onclick="toggleActuator('water')" role="switch" aria-checked="false"
+              class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-zinc-800 transition-colors duration-200 ease-in-out focus:outline-none">
+              <span id="knobWater" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ease-in-out translate-x-0"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Threshold Configuration Form (7 cols) -->
+      <div class="lg:col-span-7 panel rounded-xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Kalibrasi Ambang Batas</h2>
+            <p class="text-xs text-zinc-500">Parameter acuan untuk evaluasi peringatan otomatis</p>
+          </div>
+          <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">SQLITE PERSISTENT</span>
+        </div>
+
+        <form id="thresholdForm" onsubmit="saveThresholds(event)" class="grid grid-cols-2 sm:grid-cols-3 gap-3.5 text-xs">
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">pH Minimum</label>
+            <input type="number" step="0.1" id="inputPhMin" required
+              class="w-full font-mono bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none rounded-md px-3 py-2 text-zinc-100 transition" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">pH Maksimum</label>
+            <input type="number" step="0.1" id="inputPhMax" required
+              class="w-full font-mono bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none rounded-md px-3 py-2 text-zinc-100 transition" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">Level Air Min (%)</label>
+            <input type="number" step="1" id="inputWaterMin" required
+              class="w-full font-mono bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500 outline-none rounded-md px-3 py-2 text-zinc-100 transition" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">TDS Min (PPM)</label>
+            <input type="number" step="10" id="inputTdsMin" required
+              class="w-full font-mono bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500 outline-none rounded-md px-3 py-2 text-zinc-100 transition" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-zinc-400 mb-1.5">TDS Max (PPM)</label>
+            <input type="number" step="10" id="inputTdsMax" required
+              class="w-full font-mono bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:ring-1 focus:ring-sky-500 outline-none rounded-md px-3 py-2 text-zinc-100 transition" />
+          </div>
+          <div class="flex items-end">
+            <button type="submit"
+              class="w-full py-2 px-3 rounded-md bg-white hover:bg-zinc-200 active:bg-zinc-300 text-zinc-950 font-semibold transition shadow-sm">
+              Simpan Batas
+            </button>
+          </div>
+        </form>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Floating Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- JSON Payload Inspector Modal -->
+  <div id="detailModal" onclick="if(event.target===this) closeModal()" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/80">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <h3 class="text-xs font-semibold text-zinc-100">Inspeksi Record Telemetri</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="copyJsonBtn" onclick="copyJsonPayload()" class="text-[11px] font-medium px-2.5 py-1 rounded border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition">
+            Salin JSON
+          </button>
+          <button onclick="closeModal()" class="text-zinc-400 hover:text-white p-1">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="p-4 bg-zinc-950">
+        <pre id="modalJsonContent" class="text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEVICE_ID = "HYDRO-NODE-01";
+    let currentConfig = { ph_min: 5.5, ph_max: 6.5, tds_min: 800, tds_max: 1200, water_level_min: 30.0 };
+    let desiredActuators = { nutrient: false, water: false };
+    let physicalActuators = { nutrient: false, water: false };
+    let lastReceivedTimestampMs = null;
+    let seenSeqIds = new Set();
+    let readingsCache = [];
+    let chartMode = "nutrient"; // 'nutrient' | 'water'
+
+    function showToast(message, type = "success") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const accent = type === "error"
+        ? "border-rose-500/40 bg-zinc-900 text-rose-200"
+        : "border-emerald-500/40 bg-zinc-900 text-zinc-100";
+      const dot = type === "error" ? "bg-rose-500" : "bg-emerald-400";
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border ${accent} shadow-xl text-xs font-medium transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `<span class="w-2 h-2 rounded-full ${dot}"></span><span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    const ctx = document.getElementById("sensorChart").getContext("2d");
+    const primaryGradient = ctx.createLinearGradient(0, 0, 0, 250);
+    primaryGradient.addColorStop(0, "rgba(56, 189, 248, 0.22)");
+    primaryGradient.addColorStop(1, "rgba(56, 189, 248, 0.0)");
+
+    const sensorChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "TDS (PPM)",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: primaryGradient,
+            borderWidth: 2,
+            pointRadius: 2.5,
+            pointHoverRadius: 5,
+            fill: true,
+            yAxisID: "y",
+            tension: 0.3,
+          },
+          {
+            label: "pH Air",
+            data: [],
+            borderColor: "#10b981",
+            backgroundColor: "transparent",
+            borderWidth: 2,
+            borderDash: [4, 3],
+            pointRadius: 2.5,
+            pointHoverRadius: 5,
+            yAxisID: "y1",
+            tension: 0.3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: {
+            ticks: { color: "#71717a", font: { family: "JetBrains Mono", size: 10 }, maxTicksLimit: 7 },
+            grid: { display: false },
+            border: { color: "#27272a" },
+          },
+          y: {
+            type: "linear",
+            position: "left",
+            ticks: { color: "#38bdf8", font: { family: "JetBrains Mono", size: 10 } },
+            grid: { color: "rgba(255,255,255,0.04)" },
+            border: { display: false },
+          },
+          y1: {
+            type: "linear",
+            position: "right",
+            min: 4,
+            max: 9,
+            ticks: { color: "#10b981", font: { family: "JetBrains Mono", size: 10 } },
+            grid: { drawOnChartArea: false },
+            border: { display: false },
+          },
+        },
+        plugins: {
+          legend: {
+            align: "end",
+            labels: {
+              boxWidth: 12,
+              boxHeight: 2,
+              color: "#a1a1aa",
+              font: { family: "Inter", size: 11, weight: "500" },
+            },
+          },
+          tooltip: {
+            backgroundColor: "#18181b",
+            borderColor: "#27272a",
+            borderWidth: 1,
+            titleFont: { family: "JetBrains Mono", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 11 },
+            padding: 10,
+            cornerRadius: 6,
+          },
+        },
+      },
+    });
+
+    function setChartMode(mode) {
+      chartMode = mode;
+      const btnNut = document.getElementById("tabChartNutrient");
+      const btnWat = document.getElementById("tabChartWater");
+
+      if (mode === "nutrient") {
+        btnNut.className = "px-2.5 py-1 rounded-md font-medium bg-zinc-800 text-white transition";
+        btnWat.className = "px-2.5 py-1 rounded-md font-medium text-zinc-400 hover:text-zinc-200 transition";
+        sensorChart.data.datasets[0].label = "TDS (PPM)";
+        sensorChart.data.datasets[0].borderColor = "#38bdf8";
+        sensorChart.data.datasets[1].label = "pH Air";
+        sensorChart.data.datasets[1].borderColor = "#10b981";
+        sensorChart.options.scales.y.ticks.color = "#38bdf8";
+        sensorChart.options.scales.y1.min = 4;
+        sensorChart.options.scales.y1.max = 9;
+        sensorChart.options.scales.y1.ticks.color = "#10b981";
+      } else {
+        btnWat.className = "px-2.5 py-1 rounded-md font-medium bg-zinc-800 text-white transition";
+        btnNut.className = "px-2.5 py-1 rounded-md font-medium text-zinc-400 hover:text-zinc-200 transition";
+        sensorChart.data.datasets[0].label = "Volume Air (%)";
+        sensorChart.data.datasets[0].borderColor = "#38bdf8";
+        sensorChart.data.datasets[1].label = "Suhu Air (°C)";
+        sensorChart.data.datasets[1].borderColor = "#f59e0b";
+        sensorChart.options.scales.y.ticks.color = "#38bdf8";
+        sensorChart.options.scales.y1.min = 18;
+        sensorChart.options.scales.y1.max = 35;
+        sensorChart.options.scales.y1.ticks.color = "#f59e0b";
+      }
+      renderChartSeries(readingsCache);
+    }
+
+    function renderChartSeries(readings) {
+      if (!readings || readings.length === 0) return;
+      sensorChart.data.labels = readings.map(r => new Date(r.timestamp).toLocaleTimeString("id-ID", { hour12: false }));
+      if (chartMode === "nutrient") {
+        sensorChart.data.datasets[0].data = readings.map(r => r.tds_ppm);
+        sensorChart.data.datasets[1].data = readings.map(r => r.ph);
+      } else {
+        sensorChart.data.datasets[0].data = readings.map(r => r.water_level_pct);
+        sensorChart.data.datasets[1].data = readings.map(r => r.water_temp_c);
+      }
+      sensorChart.update();
+    }
+
+    function renderSparkline(elId, values) {
+      if (!values || values.length < 2) return;
+      const slice = values.slice(-12);
+      const min = Math.min(...slice);
+      const max = Math.max(...slice);
+      const range = max - min || 1;
+      const pts = slice.map((v, i) => {
+        const x = (i / (slice.length - 1)) * 96;
+        const y = 28 - ((v - min) / range) * 24;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      document.getElementById(elId).setAttribute("points", pts);
+    }
+
+    function clampPct(val) {
+      return Math.max(0, Math.min(100, val));
+    }
+
+    function updateRangeTracks(ph, tds) {
+      const phMinPct = clampPct(((currentConfig.ph_min - 4.0) / 5.0) * 100);
+      const phMaxPct = clampPct(((currentConfig.ph_max - 4.0) / 5.0) * 100);
+      const phValPct = clampPct(((ph - 4.0) / 5.0) * 100);
+      const phZone = document.getElementById("phSafeZone");
+      phZone.style.left = `${phMinPct}%`;
+      phZone.style.width = `${Math.max(4, phMaxPct - phMinPct)}%`;
+      document.getElementById("phMarker").style.left = `calc(${phValPct}% - 3px)`;
+
+      const tdsMinPct = clampPct((currentConfig.tds_min / 2000) * 100);
+      const tdsMaxPct = clampPct((currentConfig.tds_max / 2000) * 100);
+      const tdsValPct = clampPct((tds / 2000) * 100);
+      const tdsZone = document.getElementById("tdsSafeZone");
+      tdsZone.style.left = `${tdsMinPct}%`;
+      tdsZone.style.width = `${Math.max(4, tdsMaxPct - tdsMinPct)}%`;
+      document.getElementById("tdsMarker").style.left = `calc(${tdsValPct}% - 3px)`;
+    }
+
+    async function fetchConfig() {
+      try {
+        const res = await fetch(`/api/v1/config?device_id=${DEVICE_ID}`);
+        if (!res.ok) return;
+        const cfg = await res.json();
+        currentConfig = cfg;
+        desiredActuators.nutrient = Boolean(cfg.cmd_nutrient_valve);
+        desiredActuators.water = Boolean(cfg.cmd_water_refill);
+
+        document.getElementById("phRangeLabel").textContent = `${cfg.ph_min} – ${cfg.ph_max}`;
+        document.getElementById("tdsRangeLabel").textContent = `${cfg.tds_min} – ${cfg.tds_max} PPM`;
+        document.getElementById("waterMinLabel").textContent = `${cfg.water_level_min}%`;
+
+        if (document.activeElement.tagName !== "INPUT") {
+          document.getElementById("inputPhMin").value = cfg.ph_min;
+          document.getElementById("inputPhMax").value = cfg.ph_max;
+          document.getElementById("inputTdsMin").value = cfg.tds_min;
+          document.getElementById("inputTdsMax").value = cfg.tds_max;
+          document.getElementById("inputWaterMin").value = cfg.water_level_min;
+        }
+        updateControlSwitches();
+      } catch (e) {}
+    }
+
+    function updateControlSwitches() {
+      const btnN = document.getElementById("btnNutrient");
+      const knobN = document.getElementById("knobNutrient");
+      btnN.setAttribute("aria-checked", desiredActuators.nutrient);
+      btnN.className = desiredActuators.nutrient
+        ? "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-emerald-500 transition-colors duration-200 ease-in-out focus:outline-none"
+        : "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-zinc-800 transition-colors duration-200 ease-in-out focus:outline-none";
+      knobN.style.transform = desiredActuators.nutrient ? "translateX(20px)" : "translateX(0px)";
+
+      const pillN = document.getElementById("nutrientQueuePill");
+      pillN.classList.toggle("hidden", desiredActuators.nutrient === physicalActuators.nutrient);
+
+      const btnW = document.getElementById("btnWater");
+      const knobW = document.getElementById("knobWater");
+      btnW.setAttribute("aria-checked", desiredActuators.water);
+      btnW.className = desiredActuators.water
+        ? "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-sky-500 transition-colors duration-200 ease-in-out focus:outline-none"
+        : "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-zinc-800 transition-colors duration-200 ease-in-out focus:outline-none";
+      knobW.style.transform = desiredActuators.water ? "translateX(20px)" : "translateX(0px)";
+
+      const pillW = document.getElementById("waterQueuePill");
+      pillW.classList.toggle("hidden", desiredActuators.water === physicalActuators.water);
+    }
+
+    async function toggleActuator(type) {
+      const nextState = type === "nutrient" ? !desiredActuators.nutrient : !desiredActuators.water;
+      const payload = type === "nutrient"
+        ? { cmd_nutrient_valve: nextState }
+        : { cmd_water_refill: nextState };
+
+      const res = await fetch(`/api/v1/control?device_id=${DEVICE_ID}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const label = type === "nutrient" ? "Katup Dosing AB Mix" : "Pompa Pengisian Air";
+        showToast(`${label}: perintah ${nextState ? "AKTIF" : "MATI"} dikirim`);
+        await fetchConfig();
+      }
+    }
+
+    async function saveThresholds(e) {
+      e.preventDefault();
+      const body = {
+        ph_min: parseFloat(document.getElementById("inputPhMin").value),
+        ph_max: parseFloat(document.getElementById("inputPhMax").value),
+        tds_min: parseInt(document.getElementById("inputTdsMin").value),
+        tds_max: parseInt(document.getElementById("inputTdsMax").value),
+        water_level_min: parseFloat(document.getElementById("inputWaterMin").value),
+      };
+      const res = await fetch(`/api/v1/config?device_id=${DEVICE_ID}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        showToast("Parameter ambang batas berhasil disimpan");
+        await fetchConfig();
+      } else {
+        const err = await res.json();
+        showToast(err.detail || "Gagal menyimpan batas", "error");
+      }
+    }
+
+    function setBadgeStatus(elId, isOptimal, labelOptimal = "OPTIMAL", labelWarn = "PERINGATAN") {
+      const el = document.getElementById(elId);
+      el.textContent = isOptimal ? labelOptimal : labelWarn;
+      el.className = isOptimal
+        ? "text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-medium"
+        : "text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 font-medium";
+    }
+
+    async function fetchReadings() {
+      try {
+        const res = await fetch(`/api/v1/readings?device_id=${DEVICE_ID}&limit=25`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const readings = data.readings || [];
+        if (readings.length === 0) return;
+
+        let hasNew = false;
+        for (const r of readings) {
+          if (!seenSeqIds.has(r.seq_id)) {
+            seenSeqIds.add(r.seq_id);
+            hasNew = true;
+          }
+        }
+
+        const latest = readings[readings.length - 1];
+        lastReceivedTimestampMs = new Date(latest.received_at).getTime();
+
+        physicalActuators.nutrient = Boolean(latest.nutrient_valve_open);
+        physicalActuators.water = Boolean(latest.water_refill_open);
+
+        // Update KPI Values
+        document.getElementById("phValue").textContent = latest.ph.toFixed(2);
+        document.getElementById("tdsValue").textContent = latest.tds_ppm;
+        document.getElementById("ecValue").textContent = (latest.tds_ppm / 500).toFixed(2);
+        document.getElementById("waterLevelValue").textContent = latest.water_level_pct.toFixed(1);
+        document.getElementById("waterTempValue").textContent = `${latest.water_temp_c.toFixed(1)} °C`;
+        document.getElementById("seqCounterBadge").textContent = `SEQ #${latest.seq_id}`;
+
+        // Update SVG Digital Twin Tank (0% -> translateY(92px), 100% -> translateY(0px))
+        const offsetPx = 92 - (clampPct(latest.water_level_pct) / 100) * 92;
+        document.getElementById("svgWaterGroup").style.transform = `translateY(${offsetPx.toFixed(1)}px)`;
+        document.getElementById("svgNutrientFlow").classList.toggle("hidden", !latest.nutrient_valve_open);
+        document.getElementById("svgWaterFlow").classList.toggle("hidden", !latest.water_refill_open);
+
+        document.getElementById("nutrientActuatorText").textContent = latest.nutrient_valve_open ? "TERBUKA (DOSING)" : "TERTUTUP";
+        document.getElementById("waterActuatorText").textContent = latest.water_refill_open ? "AKTIF (MENGISI)" : "STANDBY";
+
+        updateRangeTracks(latest.ph, latest.tds_ppm);
+        updateControlSwitches();
+
+        const phOk = latest.ph >= currentConfig.ph_min && latest.ph <= currentConfig.ph_max;
+        const tdsOk = latest.tds_ppm >= currentConfig.tds_min && latest.tds_ppm <= currentConfig.tds_max;
+        const waterOk = latest.water_level_pct >= currentConfig.water_level_min;
+
+        setBadgeStatus("phStatusBadge", phOk);
+        setBadgeStatus("tdsStatusBadge", tdsOk);
+        setBadgeStatus("waterStatusBadge", waterOk, "AMAN", "RENDAH");
+
+        const alerts = [];
+        if (!phOk) alerts.push(`pH air (${latest.ph}) di luar target ${currentConfig.ph_min}–${currentConfig.ph_max}`);
+        if (!tdsOk) alerts.push(`Nutrisi (${latest.tds_ppm} PPM) di luar target ${currentConfig.tds_min}–${currentConfig.tds_max}`);
+        if (!waterOk) alerts.push(`Volume tangki (${latest.water_level_pct}%) di bawah batas ${currentConfig.water_level_min}%`);
+
+        const banner = document.getElementById("alertBanner");
+        if (alerts.length > 0) {
+          banner.classList.remove("hidden");
+          document.getElementById("alertMessage").textContent = alerts.join("  •  ");
+        } else {
+          banner.classList.add("hidden");
+        }
+
+        if (hasNew) {
+          readingsCache = readings;
+          renderSparkline("phSparklinePath", readings.map(r => r.ph));
+          renderSparkline("tdsSparklinePath", readings.map(r => r.tds_ppm));
+          renderChartSeries(readings);
+
+          const tbody = document.getElementById("historyTableBody");
+          tbody.innerHTML = [...readings].reverse().map((r, idx) => `
+            <tr onclick="inspectRow(${readings.length - 1 - idx})" class="hover:bg-zinc-900/90 cursor-pointer transition-colors">
+              <td class="px-3 py-2 text-zinc-500">#${r.seq_id}</td>
+              <td class="px-3 py-2 text-zinc-400">${new Date(r.timestamp).toLocaleTimeString("id-ID", { hour12: false })}</td>
+              <td class="px-3 py-2 text-right font-medium text-emerald-400">${r.ph.toFixed(2)}</td>
+              <td class="px-3 py-2 text-right font-medium text-sky-400">${r.tds_ppm}</td>
+              <td class="px-3 py-2 text-right text-zinc-300">${r.water_level_pct.toFixed(0)}%</td>
+            </tr>
+          `).join("");
+        }
+      } catch (e) {}
+    }
+
+    function updateFreshnessIndicator() {
+      const badge = document.getElementById("connectionBadge");
+      const dot = document.getElementById("connectionDot");
+      const label = document.getElementById("connectionLabel");
+      const freshText = document.getElementById("freshnessText");
+
+      if (!lastReceivedTimestampMs) {
+        freshText.textContent = "Menunggu...";
+        return;
+      }
+
+      const ageSec = Math.max(0, Math.floor((Date.now() - lastReceivedTimestampMs) / 1000));
+      freshText.textContent = `${ageSec}s lalu`;
+
+      if (ageSec <= 5) {
+        badge.className = "inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+        label.textContent = "ONLINE";
+      } else if (ageSec <= 15) {
+        badge.className = "inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-amber-500/10 text-amber-300 border border-amber-500/30";
+        dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        label.textContent = "DELAYED";
+      } else {
+        badge.className = "inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30";
+        dot.className = "w-2 h-2 rounded-full bg-rose-500";
+        label.textContent = "OFFLINE";
+      }
+    }
+
+    function exportCsv() {
+      if (!readingsCache || readingsCache.length === 0) {
+        showToast("Belum ada data untuk diekspor", "error");
+        return;
+      }
+      const headers = ["seq_id", "timestamp", "ph", "tds_ppm", "ec_ms_cm", "water_level_pct", "water_temp_c"];
+      const rows = readingsCache.map(r => [
+        r.seq_id,
+        r.timestamp,
+        r.ph,
+        r.tds_ppm,
+        (r.tds_ppm / 500).toFixed(2),
+        r.water_level_pct,
+        r.water_temp_c,
+      ].join(","));
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `telemetry-${DEVICE_ID.toLowerCase()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("File CSV telemetri berhasil diunduh");
+    }
+
+    function inspectRow(index) {
+      const item = readingsCache[index];
+      if (!item) return;
+      document.getElementById("modalJsonContent").textContent = JSON.stringify(item, null, 2);
+      document.getElementById("copyJsonBtn").textContent = "Salin JSON";
+      document.getElementById("detailModal").classList.remove("hidden");
+    }
+
+    function copyJsonPayload() {
+      const text = document.getElementById("modalJsonContent").textContent;
+      navigator.clipboard.writeText(text);
+      document.getElementById("copyJsonBtn").textContent = "Tersalin";
+      showToast("Payload JSON disalin ke clipboard");
+    }
+
+    function closeModal() {
+      document.getElementById("detailModal").classList.add("hidden");
+    }
+
+    fetchConfig();
+    fetchReadings();
+    setInterval(fetchConfig, 2500);
+    setInterval(fetchReadings, 2000);
+    setInterval(updateFreshnessIndicator, 1000);
+  </script>
+</body>
+</html>
